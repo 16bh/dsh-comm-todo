@@ -2,7 +2,7 @@
   "name": "dsh-comm-todo",
   "version": "0.1.0",
   "type": "module",
-  "description": "Cross-device todo inbox for DeepSeek Harness: tasks written as Markdown in a synced folder show up on your other machines, and one click hands them to a local agent session.",
+  "description": "Cross-device todo inbox for DeepSeek Harness: a task is a Markdown file in a folder your machines sync (typically a directory inside an Obsidian vault synced by Nutstore, iCloud Drive or Syncthing), and one click turns it into an agent session on the other machine.",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -10,7 +10,8 @@
     "todo",
     "cross-device",
     "sync",
-    "obsidian"
+    "obsidian",
+    "nutstore"
   ],
   "license": "MIT",
   "author": "16bh",

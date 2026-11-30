@@ -14,7 +14,7 @@ You read a stack trace on the laptop and want the desktop to fix it — the desk
 2. **It never gets done.** Nothing on the other side is *waiting* for it, so it sits in an inbox nobody opens.
 3. **There is no record.** Who asked whom, when, and whether it was ever handled — all gone.
 
-dsh-comm-todo makes the task itself the transport. A task is a Markdown file; any file-sync tool (Syncthing, iCloud Drive, Dropbox, a NAS share, Nextcloud, even a Git repo) carries it. The receiving DSH surfaces it as an unread item, and one click ends the handoff in **execution** — a new session on the machine that can do the work, with the task body already as its first prompt — instead of in yet another inbox.
+dsh-comm-todo makes the task itself the transport. A task is a Markdown file; any folder your machines already sync carries it — the recommended home is a directory inside your **Obsidian vault**, synced by Nutstore, iCloud Drive, Syncthing or whatever you already use. The receiving DSH surfaces it as an unread item, and one click ends the handoff in **execution** — a new session on the machine that can do the work, with the task body already as its first prompt — instead of in yet another inbox.
 
 ## What you get
 
@@ -61,9 +61,13 @@ Install the profile's dependencies (`pnpm install` in the profile directory) and
 
 ## Set up two machines
 
-1. Pick a folder both machines sync, e.g. `~/Sync/Comm`.
-2. On each machine open the panel → **Settings**, set **this device's alias** (`laptop`, `desktop`, whatever) and the **synced folder**. The two aliases must be different.
-3. That is all. Create `Comm/todo/` in the synced folder if it does not exist yet — the plugin will tell you the folder is missing rather than silently showing an empty list.
+**Recommended: put the folder inside your Obsidian vault.** A vault is already a folder of Markdown files that you already sync, and the todos then show up as ordinary notes in Obsidian too — searchable, linkable, and readable on your phone. Sync the vault with Nutstore (坚果云), iCloud Drive, Syncthing, Dropbox, OneDrive or a NAS share; the plugin only sees a directory, so it does not care which.
+
+1. Pick a directory both machines sync — e.g. `<vault>/Comm` — and create `Comm/todo/` in it. If the folder does not exist the plugin says so instead of silently showing an empty list.
+2. On each machine open the panel → **Settings**, set **this device's alias** (`laptop`, `desktop`, whatever) and the **folder path**. The two aliases must be different; the path may differ per machine if your vault lives somewhere else on each.
+3. That is all. A todo written on one machine appears on the other as soon as your sync tool delivers the file.
+
+Do not point the plugin at a folder that is *inside* a Git working tree unless you have read [Why not Git](#why-not-git) below.
 
 ## Writing a todo
 
@@ -126,6 +130,19 @@ File-sync tools diff and replace **whole files**. If both machines write to the 
 - a todo is **never edited in place** by the plugin.
 
 The same reasoning is why the "handled" flag is local instead of a field in the todo file.
+
+## Why not Git
+
+Git records *what changed*. This plugin needs *"deliver this to the other machine now"*, and those are different jobs. Keeping the channel in Git works only if you accept all of the following:
+
+- **Every write becomes a commit, and every commit needs a push.** Both machines append new files to the same branch, so after the first push the other machine is behind, and its next push is rejected as non-fast-forward — not because the files conflict (they never do) but because the branch tip moved. Somebody has to `fetch` + `rebase` before every write. You end up resolving a conflict on a ref for work that has no conflict.
+- **Your todo traffic enters your history.** Auto-commits from a plugin land in a repo you care about: commit signing, hooks, LFS, submodules, branch protection, CI that runs on every push — all of them become part of the transport.
+- **The plugin would need to run Git in a directory you also work in.** A dirty tree, an in-progress rebase, a stale `.git/index.lock`, or missing credentials turns `commit` or `push` into a silent failure, and a courier that fails silently is worse than no courier.
+- **There is no "new file arrived" event to watch.** A synced folder wakes the filesystem; Git does not, so you add a poller on top of a tool that was never meant to be polled by another tool.
+
+A sync folder is a folder: write a file, and the operating system's own file events tell the other machine. No history, no branch, no credentials, no lock file — the delivery mechanism is the thing you were already paying for.
+
+That said, nothing stops you from **also** committing that folder for an audit trail. Keep the plugin pointed at the working tree and let a human, a cron job or an agent do the commit/push on its own schedule; the plugin itself only ever creates files under `todo/` and moves them into `todo/done/`.
 
 ## Limitations
 
