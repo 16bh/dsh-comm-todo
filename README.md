@@ -1,55 +1,57 @@
 # dsh-comm-todo
 
-**A cross-device todo inbox for DeepSeek Harness.** Write a task down as a Markdown file in a folder both machines sync; the other machine's DSH picks it up, shows a red badge, and one click turns it into a fresh agent session that actually does the work.
+**中文** · [English](README.en.md)
 
-![The todo panel in DSH's right sidebar](docs/sidebar.png)
+**DeepSeek Harness 的跨设备待办收件箱。** 把一件事写成一个 Markdown 文件，扔进两台机器都在同步的目录；另一台机器的 DSH 会发现它、亮红点，点一下就把这条待办变成一个新会话真正去做。
 
-## The problem this solves
+![DSH 右侧栏里的待办面板](docs/sidebar.png)
 
-A DSH session belongs to one machine. Your work does not.
+## 它解决什么问题
 
-You read a stack trace on the laptop and want the desktop to fix it — the desktop has the repo checkout, the long build, the credentials, the GPU. Today that handoff goes through a chat window to yourself, a notes app, or a copy-paste, and three things break every time:
+一个 DSH 会话属于一台机器，而你的活儿不属于任何一台。
 
-1. **The context is lost in transit.** Half of what made the task obvious is in the conversation you were just reading.
-2. **It never gets done.** Nothing on the other side is *waiting* for it, so it sits in an inbox nobody opens.
-3. **There is no record.** Who asked whom, when, and whether it was ever handled — all gone.
+你在笔记本上读到一段报错堆栈，想让台式机去修——台式机上有仓库检出、有跑了很久的构建、有凭证、有显卡。今天这个交接只能走「发消息给自己」、备忘录或者复制粘贴，而每一次都会坏三件事：
 
-dsh-comm-todo makes the task itself the transport. A task is a Markdown file; any folder your machines already sync carries it — the recommended home is a directory inside your **Obsidian vault**, synced by Nutstore, iCloud Drive, Syncthing or whatever you already use. The receiving DSH surfaces it as an unread item, and one click ends the handoff in **execution** — a new session on the machine that can do the work, with the task body already as its first prompt — instead of in yet another inbox.
+1. **上下文在途中丢了。** 让这件事变得显然的那半段信息，还留在你刚才读的那个会话里。
+2. **它永远不会被做。** 对端没有任何东西在*等*着它，于是它躺在一个没人打开的收件箱里。
+3. **没有记录。** 谁在什么时候请谁做什么、到底做了没有，全都没有。
 
-## What you get
+dsh-comm-todo 让待办本身就是传输载体。一条待办就是一个 Markdown 文件，任何你已经在同步的目录都能把它送到对面——推荐放在 **Obsidian vault 里的一个目录**，用坚果云（Nutstore）、iCloud 云盘、Syncthing 之类同步。对端的 DSH 把它显示成一条未读，点一下，这次交接就以**执行**收尾——在能干活的机器上开一个新会话，待办正文直接成为它的第一句 prompt——而不是以又一个收件箱收尾。
 
-- **A right-sidebar panel** with three sections: *Received*, *Sent*, *Done*.
-- **A red unread badge** on the sidebar entry and on the conversation toolbar — you see new work without opening anything.
-- **One-click dispatch.** *Handle* turns a todo into a new DSH session and sends the todo body as the prompt. *Handle all unread* does the whole batch.
-- **Dispatch is idempotent.** A dispatched todo is recorded locally, so the button becomes *Open session* and repeated clicks can never spawn a second session.
-- **Partial failure is reported honestly.** If 3 of 5 dispatches fail, the other 2 stay handled, the failures stay unread and retryable, and the panel says exactly which ones failed and why.
-- **Done** moves the file into `todo/done/` — the plugin never edits a todo in place.
-- **A full-page `Todo` view** next to the conversation tab, for when the sidebar is closed.
-- Light and dark themes, `zh`/`en` UI.
+## 你能得到什么
 
-## Install
+- **右侧栏面板**，分三段：*收到的*、*我发出的*、*已完成*。
+- **红点未读角标**，出现在侧栏入口和会话顶部工具条上——不用打开任何东西就知道有新活儿。
+- **一键处理。** 「处理」把待办变成一个 DSH 新会话并把正文作为 prompt 发过去；「一键处理未读」按整批来。
+- **处理是幂等的。** 已投递的待办会在本机留一条记录，按钮随之变成「打开会话」，重复点绝不会再开第二个会话。
+- **部分失败会如实说。** 5 条里挂了 3 条，另外 2 条照样算处理完，失败的保持未读可重试，面板会明确指出是哪几条、为什么。
+- **完成**是把文件移进 `todo/done/`——插件从不原地修改待办。
+- **独立的 `待办` 整页视图**，和「对话」页签平级，侧栏关着的时候用。
+- 浅色/深色主题，中英文界面。
 
-### From the plugin market
+## 安装
 
-Once the plugin is listed in **dsh-market**, install it from *Plugins → Plugin market* inside DSH.
+### 从插件市场
 
-### Manually (works today)
+插件被 **dsh-market** 收录后，在 DSH 里 *插件 → 插件市场* 直接安装。
+
+### 手动安装（现在就能用）
 
 ```bash
 git clone https://github.com/16bh/dsh-comm-todo.git ~/dsh-comm-todo
 ```
 
-Add it to your profile — `~/.dsh/profiles/<profile>/package.json`:
+在 `~/.dsh/profiles/<profile>/package.json` 里加两处：
 
 ```jsonc
 {
   "dependencies": {
-    "dsh-comm-todo": "link:/home/you/dsh-comm-todo"   // absolute path to the clone
+    "dsh-comm-todo": "link:/home/you/dsh-comm-todo"   // 换成你 clone 的绝对路径
   },
   "dsh": {
     "profile": {
       "bundles": [
-        // ... your existing bundles ...
+        // ... 你原有的 bundles ...
         "dsh-comm-todo"
       ]
     }
@@ -57,21 +59,21 @@ Add it to your profile — `~/.dsh/profiles/<profile>/package.json`:
 }
 ```
 
-Install the profile's dependencies (`pnpm install` in the profile directory) and restart DSH.
+在 profile 目录里装好依赖（`pnpm install`），然后重启 DSH。
 
-## Set up two machines
+## 两台机器怎么配
 
-**Recommended: put the folder inside your Obsidian vault.** A vault is already a folder of Markdown files that you already sync, and the todos then show up as ordinary notes in Obsidian too — searchable, linkable, and readable on your phone. Sync the vault with Nutstore (坚果云), iCloud Drive, Syncthing, Dropbox, OneDrive or a NAS share; the plugin only sees a directory, so it does not care which.
+**推荐把目录放在 Obsidian vault 里。** vault 本来就是一个你已经在同步的 Markdown 目录，待办因此还会作为普通笔记出现在 Obsidian 里——能搜索、能双链、手机上也能看。同步方式用坚果云（Nutstore）、iCloud 云盘、Syncthing、Dropbox、OneDrive、NAS 共享都行，插件看到的只是一个目录，不关心是谁把它送过来的。
 
-1. Pick a directory both machines sync — e.g. `<vault>/Comm` — and create `Comm/todo/` in it. If the folder does not exist the plugin says so instead of silently showing an empty list.
-2. On each machine open the panel → **Settings**, set **this device's alias** (`laptop`, `desktop`, whatever) and the **folder path**. The two aliases must be different; the path may differ per machine if your vault lives somewhere else on each.
-3. That is all. A todo written on one machine appears on the other as soon as your sync tool delivers the file.
+1. 挑一个两台机器都在同步的目录——例如 `<vault>/Comm`——并在里面建好 `Comm/todo/`。目录不存在时插件会明确报错，而不是默默显示空列表。
+2. 在两台机器上分别打开面板 → **设置**，填**本机别名**（`laptop`、`desktop` 随便）和**目录路径**。两个别名不能一样；路径可以不一样，两台机器上 vault 的位置不必相同。
+3. 就这些。一台机器上写下的待办，会在同步工具把文件送到之后出现在另一台上。
 
-Do not point the plugin at a folder that is *inside* a Git working tree unless you have read [Why not Git](#why-not-git) below.
+不要把插件指向一个位于 **Git 工作树内部**的目录，除非你先读过下面「为什么不用 Git」。
 
-## Writing a todo
+## 怎么写一条待办
 
-A todo is one file, one task, created once and never edited:
+一条待办 = 一个文件 = 一件事，只创建一次，之后永不修改：
 
 ```
 <root>/todo/20261130-laptop-to-desktop-rotate-the-api-key.md
@@ -85,85 +87,85 @@ to: desktop
 created: 2026-11-30T17:00:00+08:00
 ---
 
-# Rotate the API key
+# 轮换 API key
 
-The staging key leaked into the build log. Revoke it, issue a new one,
-and re-run the smoke tests before the demo.
+预发环境的 key 泄进了构建日志。吊销它，签发新的，
+在演示之前把冒烟测试重跑一遍。
 
-Do not touch the production keyring.
+不要碰生产环境的 keyring。
 ```
 
-The filename is `<YYYYMMDD>-<from>-to-<to>-<topic>.md`. The body becomes the prompt of the session that handles it, so write it for an agent: the goal, the constraints, and how you will know it is done.
+文件名是 `<YYYYMMDD>-<from>-to-<to>-<主题>.md`。正文会成为处理它的那个会话的 prompt，所以请按「写给一个 agent 看」的标准写：目标、约束、怎么算做完。
 
-You do not have to write it by hand — any agent on the sending machine can create the file for you.
+不需要手写——发出那一端的任何 agent 都可以替你创建这个文件。
 
-## Everyday use
+## 日常操作
 
-| Action | What happens |
+| 操作 | 发生什么 |
 | --- | --- |
-| open the panel | last 5 s of state; unread count on the toolbar chip |
-| **Handle** | new session, todo body as the prompt, todo marked dispatched |
-| **Handle all unread** | the same, per item; a failure does not stop the batch |
-| **Open session** | jump to the session that was created for that todo |
-| **Mark all read** | clears the red badge without dispatching |
-| **Done** | `mv` the file into `todo/done/` and drop its local marks |
-| **Settings** | device alias, synced folder, whether to show completed items |
+| 打开面板 | 最近 5 秒的状态；工具条 chip 上显示未读数 |
+| **处理** | 新建会话，待办正文作为 prompt，该待办标记为已投递 |
+| **一键处理未读** | 逐条处理；某条失败不会中断整批 |
+| **打开会话** | 跳到当初为这条待办创建的会话 |
+| **全部已读** | 只清红点，不投递 |
+| **完成** | 把文件 `mv` 进 `todo/done/`，并清掉本机标记 |
+| **设置** | 本机别名、同步目录、是否展示已完成 |
 
-## Where state lives
+## 状态存在哪
 
-Everything this plugin remembers stays **outside** the synced folder, in `~/.dsh/comm-todo/`:
+插件记住的所有东西都在**同步目录之外**，位于 `~/.dsh/comm-todo/`：
 
-| File | Purpose |
+| 文件 | 用途 |
 | --- | --- |
-| `config.json` | device alias, synced folder, show-done flag |
-| `read.json` | which todos this machine has read |
-| `dispatched.json` | todo id → `{ sessionId, at }`, the idempotency record |
+| `config.json` | 本机别名、同步目录、是否展示已完成 |
+| `read.json` | 本机读过哪些待办 |
+| `dispatched.json` | 待办 id → `{ sessionId, at }`，幂等记录 |
 
-Because read/dispatch marks are per-machine, two machines can never fight over the same file. The synced tree stays append-only.
+已读/已投递标记是**按机器**存的，所以两台机器永远不会抢同一个文件，同步树保持只增不改。
 
-## Why one file per todo — and why not a shared JSON
+## 为什么一条待办一个文件——以及为什么不用共享 JSON
 
-File-sync tools diff and replace **whole files**. If both machines write to the same shared `todos.json`, one edit overwrites the other, and the sync tool drops a conflict copy next to it. That is why this protocol is append-only:
+文件同步工具是按**整文件**做 diff 和替换的。如果两台机器都往同一个共享的 `todos.json` 里写，后写的会盖掉先写的，同步工具还会在旁边丢一个冲突副本。所以这套协议是只增不改的：
 
-- a todo is **created** by writing a new file (no two machines ever write the same path);
-- a todo is **completed** by *moving* it into `done/`, which is still a per-file operation;
-- a todo is **never edited in place** by the plugin.
+- 待办被**创建**＝写一个新文件，两台机器永远不写同一个路径；
+- 待办被**完成**＝把它移进 `done/`，仍然是单文件操作；
+- 插件**从不原地修改**一条待办。
 
-The same reasoning is why the "handled" flag is local instead of a field in the todo file.
+「已处理」这个标记放在本机而不是写进待办文件，也是同一个理由。
 
-## Why not Git
+## 为什么不用 Git
 
-Git records *what changed*. This plugin needs *"deliver this to the other machine now"*, and those are different jobs. Keeping the channel in Git works only if you accept all of the following:
+Git 记录的是**什么东西变了**，这个插件要的是**现在把它送到另一台机器上**——两件不同的事。把通道建在 Git 上，只有在你接受下列全部代价时才成立：
 
-- **Every write becomes a commit, and every commit needs a push.** Both machines append new files to the same branch, so after the first push the other machine is behind, and its next push is rejected as non-fast-forward — not because the files conflict (they never do) but because the branch tip moved. Somebody has to `fetch` + `rebase` before every write. You end up resolving a conflict on a ref for work that has no conflict.
-- **Your todo traffic enters your history.** Auto-commits from a plugin land in a repo you care about: commit signing, hooks, LFS, submodules, branch protection, CI that runs on every push — all of them become part of the transport.
-- **The plugin would need to run Git in a directory you also work in.** A dirty tree, an in-progress rebase, a stale `.git/index.lock`, or missing credentials turns `commit` or `push` into a silent failure, and a courier that fails silently is worse than no courier.
-- **There is no "new file arrived" event to watch.** A synced folder wakes the filesystem; Git does not, so you add a poller on top of a tool that was never meant to be polled by another tool.
+- **每次写入都是一个 commit，每个 commit 都要 push。** 两台机器都往同一个分支追加文件，所以一台 push 完，另一台就落后了，它下一次 push 会被判为非快进而拒绝——不是文件冲突（这些文件永远不会冲突），而是分支指针动了。每次写入前都得有人 `fetch` + `rebase`。结果是：为一堆本来毫无冲突的活儿，去解一个 ref 上的冲突。
+- **你的待办往来会进历史。** 插件自动提交的 commit 落在你在意的仓库里：commit 签名、hooks、LFS、submodule、分支保护、每次 push 都触发的 CI——全都变成传输链路的一部分。
+- **插件得在你也在工作的目录里跑 Git。** 工作区有改动、rebase 做到一半、`.git/index.lock` 残留、凭证没配好——任何一条都会让 `commit` 或 `push` 悄悄失败，而一个会悄悄失败的信使比没有信使更糟。
+- **没有「新文件到了」这个事件可监听。** 同步目录会让文件系统自己发事件；Git 不会，你只能在它上面再套一层轮询，而它本来不是给另一个工具轮询用的。
 
-A sync folder is a folder: write a file, and the operating system's own file events tell the other machine. No history, no branch, no credentials, no lock file — the delivery mechanism is the thing you were already paying for.
+同步目录就是个目录：写一个文件，操作系统的文件事件会告诉另一台机器。没有历史、没有分支、没有凭证、没有锁文件——传输用的就是你本来已经在付钱的那套东西。
 
-That said, nothing stops you from **also** committing that folder for an audit trail. Keep the plugin pointed at the working tree and let a human, a cron job or an agent do the commit/push on its own schedule; the plugin itself only ever creates files under `todo/` and moves them into `todo/done/`.
+话虽如此，你完全**可以**把这个目录同时提交进 Git，当作审计留痕。让插件继续指向工作树，把 commit/push 交给一个人、一个定时任务或一个 agent 按自己的节奏做；插件本身只会在 `todo/` 下建文件、把文件移进 `todo/done/`。
 
-## Limitations
+## 限制
 
-- Both machines need DSH installed and the same folder synced. This is a courier, not a server.
-- Delivery latency is your sync tool's latency; the panel only polls every 5 seconds.
-- Todos are **plaintext** in the synced folder. Do not put secrets in them, or encrypt the whole folder yourself.
-- The UI is web-only (the plugin registers a sidebar pane and a conversation view).
-- Host routes are loopback-only and validated against the app's own origin; the panel is not reachable from other devices.
+- 两台机器都得装 DSH，并且同步同一个目录。这是个信使，不是服务器。
+- 投递延迟取决于你的同步工具；面板本身只每 5 秒轮询一次。
+- 待办在同步目录里是**明文**。别把密钥写进去，或者自己把整个目录加密。
+- 界面只支持 Web 端（插件注册的是一个右侧栏面板和一个会话视图）。
+- Host 路由只绑定回环地址并校验同源，别的设备访问不到这个面板。
 
-## Development
+## 开发
 
-No build step — it is plain ESM plus a `window.__ModuleLoader__` client bundle.
+没有构建步骤——纯 ESM 加一个 `window.__ModuleLoader__` 客户端包。
 
-- `index.js` — Host half: scans `todo/` and `todo/done/`, watches the folder, and serves `/comm-todo/api/{state,config,read,complete,dispatch}` on the loopback web server.
-- `client.js` — Client half: right-sidebar pane, conversation-toolbar chip, full-page view, zh/en dictionaries, all styling through `--dsw-alias-*` tokens.
-- `cordis.patch.yml` — inserts the plugin into the Cordis app.
+- `index.js` —— Host 半边：扫描 `todo/` 与 `todo/done/`、监听目录变化，在回环 web server 上提供 `/comm-todo/api/{state,config,read,complete,dispatch}`。
+- `client.js` —— Client 半边：右侧栏面板、会话顶部 chip、整页视图、中英词典，样式全部走 `--dsw-alias-*` token。
+- `cordis.patch.yml` —— 把插件插进 Cordis 应用。
 
-After editing `index.js` you must **restart DSH** (Host code is not reloaded by a page refresh); `client.js` changes apply on reload.
+改完 `index.js` 必须**重启 DSH**（Host 代码不会因为刷新页面而重载）；改 `client.js` 刷新页面即可。
 
-## License
+## 许可
 
-MIT — see [LICENSE](LICENSE).
+MIT，见 [LICENSE](LICENSE)。
 
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
