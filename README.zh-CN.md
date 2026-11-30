@@ -148,3 +148,5 @@ created: 2026-11-30T17:00:00+08:00
 ## 许可
 
 MIT，见 [LICENSE](LICENSE)。
+
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
