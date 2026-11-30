@@ -259,11 +259,20 @@ function scan(config) {
   const threadHistory = new Map()
   for (const item of records) {
     const record = item.record
-    if (record.thread === '' || record.dispatched === null) continue
-    const at = record.dispatched.at === null ? '' : record.dispatched.at
+    if (record.thread === '') continue
+    const candidates = []
+    // 来源一：本机曾经处理过这个线程里的某条待办。
+    if (record.dispatched !== null) {
+      candidates.push({ sessionId: record.dispatched.sessionId, at: record.dispatched.at === null ? '' : record.dispatched.at })
+    }
+    // 来源二：本机发出的待办里自己那行 session-<本机>。面板跟 /todo 写文件都会带上它，
+    // 少了这一路，「本机只发过、没处理过」的线程就汇总不出任何会话，收到对端回复时只能重开。
+    if (typeof record.sessions[device] === 'string') {
+      candidates.push({ sessionId: record.sessions[device], at: record.created })
+    }
     const list = threadHistory.get(record.thread) === undefined ? [] : threadHistory.get(record.thread)
-    if (!list.some((entry) => entry.sessionId === record.dispatched.sessionId)) {
-      list.push({ sessionId: record.dispatched.sessionId, at })
+    for (const candidate of candidates) {
+      if (!list.some((entry) => entry.sessionId === candidate.sessionId)) list.push(candidate)
     }
     threadHistory.set(record.thread, list)
   }
