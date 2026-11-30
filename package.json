@@ -33,7 +33,8 @@
     "README.md",
     "README.zh-CN.md",
     "LICENSE",
-    "docs"
+    "docs",
+    "screenshots.json"
   ],
   "dsh": {
     "bundle": {
