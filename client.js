@@ -72,6 +72,7 @@ window.__ModuleLoader__.load({
       'action.reply': '回复',
       'state.pending': '处理中',
       'tag.thread': '线程',
+      'tag.continues': '续本线程会话',
       'reply.to': '回复给',
       'reply.placeholder': '写清楚要对方做什么，这条会作为新待办发出去',
       'reply.send': '发送',
@@ -133,6 +134,7 @@ window.__ModuleLoader__.load({
       'action.reply': 'Reply',
       'state.pending': 'in progress',
       'tag.thread': 'thread',
+      'tag.continues': 'continues thread',
       'reply.to': 'Reply to',
       'reply.placeholder': 'Say what you need from the other side; this goes out as a new todo',
       'reply.send': 'Send',
@@ -412,7 +414,11 @@ window.__ModuleLoader__.load({
             claimId = typeof claim.claimId === 'string' ? claim.claimId : ''
             if (claimId === '') throw new Error('claim returned no claimId')
 
-            const bound = typeof item.boundSession === 'string' ? item.boundSession : ''
+            // 文件里的 session-<本机> 优先；对端若是直接写文件的 agent 就不会有这一行，
+            // 这时用本机在这个线程里处理过的会话续上，而不是另起一个。
+            const bound = typeof item.boundSession === 'string' && item.boundSession !== ''
+              ? item.boundSession
+              : (typeof item.threadSession === 'string' ? item.threadSession : '')
             let sessionId = ''
             let reopenReason = ''
             if (bound !== '') {
@@ -712,7 +718,11 @@ window.__ModuleLoader__.load({
       const target = targets.includes(replyTo) ? replyTo : (targets.length > 0 ? targets[0] : '')
       const sessionForReply = dispatched
         ? item.dispatched.sessionId
-        : (typeof item.boundSession === 'string' ? item.boundSession : '')
+        : (typeof item.boundSession === 'string' && item.boundSession !== ''
+            ? item.boundSession
+            : (typeof item.threadSession === 'string' ? item.threadSession : ''))
+      // 还没处理过、但本机在这个线程里已经有会话：处理时会回到那个会话。
+      const continuesThread = !dispatched && typeof item.threadSession === 'string' && item.threadSession !== ''
 
       // 未读只属于「收到的待办」；发出的待办不该带红点，也不该显示未读。
       const unread = props.trackUnread === true && item.read === false
@@ -739,6 +749,7 @@ window.__ModuleLoader__.load({
                 ? h('span', { className: 'ct-tag' }, t('tag.thread'))
                 : null,
               dispatched ? h('span', { className: 'ct-tag' }, t('state.dispatched')) : null,
+              continuesThread ? h('span', { className: 'ct-tag' }, t('tag.continues')) : null,
               pending ? h('span', { className: 'ct-tag' }, t('state.pending')) : null),
             h('div', { className: 'ct-row-meta' },
               (item.from === '' ? '?' : item.from) + ' \u2192 ' + (item.to === '' ? '?' : item.to)

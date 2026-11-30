@@ -228,52 +228,70 @@ function scan(config) {
 
   const marks = readMarks()
   const dispatchedMarks = readDispatched().dispatched
-  const incoming = []
-  const outgoing = []
-  const peers = new Set()
-  let unread = 0
-
+  const entries = []
   for (const relPath of listMarkdown(todoDir, '')) {
-    const record = readRecord(root, join(todoDir, relPath), relPath)
+    entries.push({ relPath, abs: join(todoDir, relPath), where: 'todo' })
+  }
+  for (const relPath of listMarkdown(doneDir, 'done')) {
+    entries.push({ relPath, abs: join(doneDir, relPath.slice('done/'.length)), where: 'done' })
+  }
+
+  const records = []
+  for (const entry of entries) {
+    const record = readRecord(root, entry.abs, entry.relPath)
     if (record === null) continue
-    if (record.from !== '' && record.from !== device) peers.add(record.from)
-    if (record.to !== '' && record.to !== device) peers.add(record.to)
-    const seen = typeof marks.read[relPath] === 'string'
-    record.read = seen
-    const sent = dispatchStateOf(dispatchedMarks[relPath])
+    record.read = typeof marks.read[entry.relPath] === 'string'
+    const sent = dispatchStateOf(dispatchedMarks[entry.relPath])
     record.dispatched = sent !== null && sent.status === 'done'
       ? { sessionId: sent.sessionId, at: sent.at === '' ? null : sent.at }
       : null
     // 别的窗口正在建会话时这条算「处理中」，按钮不该再让人点一次。
-    record.pendingDispatch = sent !== null && sent.status === 'pending' && claimFresh(sent)
+    record.pendingDispatch = entry.where === 'todo' && sent !== null && sent.status === 'pending' && claimFresh(sent)
     record.boundSession = device !== '' && typeof record.sessions[device] === 'string' ? record.sessions[device] : null
-    if (device !== '' && record.to === device) {
-      if (!seen) unread += 1
+    records.push({ record, where: entry.where })
+  }
+
+  // 文件里的 session-<本机> 行只有「回复」和 /todo 才会写；对端若是直接写文件的
+  // agent，就永远不会有这一行。所以再按 thread 兜一层：本机在这个线程里处理过
+  // 的任何一条，其会话都可以拿来续，同一件事在本机只用一个会话。
+  const threadSessions = new Map()
+  for (const item of records) {
+    const record = item.record
+    if (record.thread === '' || record.dispatched === null) continue
+    const at = record.dispatched.at === null ? '' : record.dispatched.at
+    const previous = threadSessions.get(record.thread)
+    if (previous === undefined || String(at) >= String(previous.at)) {
+      threadSessions.set(record.thread, { sessionId: record.dispatched.sessionId, at })
+    }
+  }
+  for (const item of records) {
+    const record = item.record
+    const known = record.thread !== '' ? threadSessions.get(record.thread) : undefined
+    record.threadSession = record.boundSession === null && known !== undefined ? known.sessionId : null
+  }
+
+  const incoming = []
+  const outgoing = []
+  const done = []
+  const peers = new Set()
+  let unread = 0
+  for (const item of records) {
+    const record = item.record
+    if (record.from !== '' && record.from !== device) peers.add(record.from)
+    if (record.to !== '' && record.to !== device) peers.add(record.to)
+    if (item.where === 'done') {
+      done.push(record)
+    } else if (device !== '' && record.to === device) {
+      if (!record.read) unread += 1
       incoming.push(record)
     } else if (device !== '' && record.from === device) {
       outgoing.push(record)
     }
   }
 
-  const done = []
-  for (const relPath of listMarkdown(doneDir, 'done')) {
-    const record = readRecord(root, join(doneDir, relPath.slice('done/'.length)), relPath)
-    if (record === null) continue
-    // 已完成的条目也要能续线程：标记按 done/<name> 保留，派生字段与 todo 分支一致。
-    record.read = typeof marks.read[relPath] === 'string'
-    const sentDone = dispatchStateOf(dispatchedMarks[relPath])
-    record.dispatched = sentDone !== null && sentDone.status === 'done'
-      ? { sessionId: sentDone.sessionId, at: sentDone.at === '' ? null : sentDone.at }
-      : null
-    record.pendingDispatch = false
-    record.boundSession = device !== '' && typeof record.sessions[device] === 'string' ? record.sessions[device] : null
-    done.push(record)
-  }
-
   incoming.sort(compareNewestFirst)
   outgoing.sort(compareNewestFirst)
   done.sort(compareNewestFirst)
-
   peers.delete(device)
 
   return {

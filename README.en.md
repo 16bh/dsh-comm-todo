@@ -119,6 +119,7 @@ Four rules:
 
 - `thread` is generated once per thread and never changes; a reply is another file that copies it along with every `session-*` line.
 - Each machine reads only its own `session-<itself>` line, and **Handle** continues in that session instead of opening another one.
+- A hand-written file usually has no `session-*` lines at all (only **Reply** in the panel and the `/todo` command write them). For those, the plugin falls back to the session this machine already used for anything else in the same thread, so a hand-written item from the other side still lands in the same session instead of a fresh one.
 - If that session was archived or deleted, a new one is created and you are told that this is a **reopen**, not a continuation.
 - Files are still append-only: a new session id cannot be written back into an old file, so it travels forward with the next file.
 
