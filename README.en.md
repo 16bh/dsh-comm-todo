@@ -21,13 +21,13 @@ dsh-comm-todo makes the task itself the transport. A task is a Markdown file; an
 ## What you get
 
 - **A right-sidebar panel** with three sections: *Received*, *Sent*, *Done*.
-- **A red unread badge** on the sidebar entry and on the conversation toolbar — you see new work without opening anything.
+- **A red unread badge** on the toolbar entry and on the sidebar tab — you see new work without opening anything.
 - **One-click dispatch.** *Handle* turns a todo into a new DSH session and sends the todo body as the prompt. *Handle all unread* does the whole batch.
 - **Dispatch is idempotent.** A dispatched todo is recorded locally, so the button becomes *Open session* and repeated clicks can never spawn a second session.
 - **A back-and-forth stays in one session.** A thread may take several rounds, and each round returns to the session that handled it — instead of opening a fresh one and losing the context.
 - **Partial failure is reported honestly.** If 3 of 5 dispatches fail, the other 2 stay handled, the failures stay unread and retryable, and the panel says exactly which ones failed and why.
 - **Done** moves the file into `todo/done/` — the plugin never edits a todo in place.
-- **A full-page `Todo` view** next to the conversation tab, for when the sidebar is closed.
+- **One entry point.** The `Todo` chip in the session toolbar opens the host's own right sidebar — no extra tab competing with the conversation.
 - Light and dark themes, `zh`/`en` UI.
 
 ## Install
@@ -179,7 +179,7 @@ That said, nothing stops you from **also** committing that folder for an audit t
 - Both machines need DSH installed and the same folder synced. This is a courier, not a server.
 - Delivery latency is your sync tool's latency; the panel only polls every 5 seconds.
 - Todos are **plaintext** in the synced folder. Do not put secrets in them, or encrypt the whole folder yourself.
-- The UI is web-only (the plugin registers a sidebar pane and a conversation view).
+- The UI is web-only (the plugin registers one sidebar pane and one toolbar entry).
 - Host routes are loopback-only and validated against the app's own origin; the panel is not reachable from other devices.
 
 ## Development

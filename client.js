@@ -2,7 +2,7 @@
  * dsh-comm-todo — client half.
  *
  * Two entry points sharing one data source:
- *   - a "待办" tab next to "对话" inside a session (conversation.view)
+ *   - a "待办" chip in the session header that opens the docked right sidebar
  *   - a chip in the session header carrying the unread badge (header.utilities),
  *     which opens the same panel as a popover so the red dot is reachable
  *     without leaving the conversation.
@@ -1000,13 +1000,9 @@ window.__ModuleLoader__.load({
         unread > 0 ? h('span', { className: 'ct-badge' }, unread > 99 ? '99+' : String(unread)) : null)
     }
 
-    function TodoView() {
-      return h(Panel, { variant: 'page' })
-    }
-
     /** 右侧栏正文：宿主把 useTabInfo / sessionId 等标准 props 一起传进来，这里只画列表。 */
     function TodoSidebarBody() {
-      return h(Panel, { variant: 'page' })
+      return h(Panel, null)
     }
 
     return {
@@ -1046,14 +1042,6 @@ window.__ModuleLoader__.load({
           key: TAB_ID,
           locale: NS,
         }, TodoSidebarBody)), 'comm-todo: sidebar tab body')
-
-        ctx.slots.inject('conversation.view', () => ctx.slots.register({
-          name: 'conversation.view',
-          id: 'todo',
-          order: 10,
-          label: () => t('view.label'),
-          locale: NS,
-        }, TodoView))
 
         ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
           name: 'conversation.session.header.utilities',
