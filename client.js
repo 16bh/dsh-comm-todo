@@ -10,7 +10,7 @@
  * Data comes from the Host half over a loopback-only HTTP route.
  */
 window.__ModuleLoader__.load({
-  id: '@local/dsh-comm-todo',
+  id: 'dsh-comm-todo',
   factory(require) {
     const React = require('react')
     const h = React.createElement
@@ -699,7 +699,7 @@ window.__ModuleLoader__.load({
     }
 
     /* 真正的右侧 Sidebar：注册成 tab 类型后由宿主自己画停靠面、标签条、折叠与分屏。 */
-    const TAB_ID = '@local/dsh-comm-todo/todos'
+    const TAB_ID = 'dsh-comm-todo/todos'
     const TAB_KIND = 'comm-todo'
 
     function openSidebar() {
