@@ -55,7 +55,7 @@ window.__ModuleLoader__.load({
       'state.unread': '未读',
       'state.dispatched': '已投递',
       'state.loading': '读取中…',
-      'notice.dispatched': '已在新会话中开始处理',
+      'notice.dispatched': '已在新会话中开始处理 {n} 条',
       'notice.partial': '已处理 {ok} 条，{fail} 条失败',
       'notice.alreadyDispatched': '这条已经投递过，没有重复建会话',
       'notice.completed': '已移到 done/',
@@ -67,7 +67,19 @@ window.__ModuleLoader__.load({
   'error.partialStarted': '其中 {n} 条其实已在新会话里开始处理，只是投递记录没写成功，直接重试会再开一个会话。',
       'prompt.header': '收到一条来自 {from} 的跨机待办',
       'prompt.file': '文件',
+      'prompt.thread': '这是线程 {thread} 的一条后续，请接着这条线索处理，不要另起一条待办。',
       'prompt.tail': '上面是待办正文，文件里可能有更完整的验收标准，请先读文件再动手。处理完成后把该文件移动到 todo/done/。',
+      'action.reply': '回复',
+      'state.pending': '处理中',
+      'tag.thread': '线程',
+      'reply.to': '回复给',
+      'reply.placeholder': '写清楚要对方做什么，这条会作为新待办发出去',
+      'reply.send': '发送',
+      'reply.cancel': '取消',
+      'notice.continued': '在原会话里继续处理 {n} 条',
+      'notice.reopened': '{n} 条的原会话已不在，已新开会话',
+      'notice.replied': '回复已发出',
+      'error.replyTarget': '没有可用的对端别名，先在设置里填好本机别名并收到或发出过至少一条待办',
     }
 
     const en = {
@@ -104,7 +116,7 @@ window.__ModuleLoader__.load({
       'state.unread': 'unread',
       'state.dispatched': 'sent',
       'state.loading': 'Loading…',
-      'notice.dispatched': 'Started in a new session',
+      'notice.dispatched': 'Started {n} in a new session',
       'notice.partial': 'Handled {ok}, {fail} failed',
       'notice.alreadyDispatched': 'Already sent, no duplicate session created',
       'notice.completed': 'Moved to done/',
@@ -116,7 +128,19 @@ window.__ModuleLoader__.load({
   'error.partialStarted': '{n} of them already started in a new session; only the dispatch record failed to save, so retrying would open another session.',
       'prompt.header': 'Cross-device todo from {from}',
       'prompt.file': 'File',
+      'prompt.thread': 'This continues thread {thread}. Keep working the same thread instead of filing a new todo.',
       'prompt.tail': 'The body above may be less complete than the file. Read the file first, then work on it. When done, move the file to todo/done/.',
+      'action.reply': 'Reply',
+      'state.pending': 'in progress',
+      'tag.thread': 'thread',
+      'reply.to': 'Reply to',
+      'reply.placeholder': 'Say what you need from the other side; this goes out as a new todo',
+      'reply.send': 'Send',
+      'reply.cancel': 'Cancel',
+      'notice.continued': 'Continued {n} in the bound session',
+      'notice.reopened': '{n} bound session(s) were gone, opened new ones',
+      'notice.replied': 'Reply sent',
+      'error.replyTarget': 'No peer to reply to yet. Set this device alias and have at least one todo in flight.',
     }
 
     const CSS = [
@@ -166,6 +190,10 @@ window.__ModuleLoader__.load({
       '.ct-toggle input{width:14px;height:14px;accent-color:var(--dsw-alias-button-primary-fill);cursor:pointer;}',
       '.ct-hint{font-size:11px;color:var(--dsw-alias-label-tertiary);}',
       '.ct-foot{display:flex;justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l1);}',
+      '.ct-reply{margin-top:8px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;display:flex;flex-direction:column;gap:6px;background:var(--dsw-alias-bg-layer-1);}',
+      '.ct-reply-head{display:flex;align-items:center;gap:6px;}',
+      '.ct-textarea{height:auto;min-height:64px;padding:6px 8px;line-height:1.5;resize:vertical;font:inherit;}',
+      '.ct-select{height:26px;padding:0 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:12px;}',
     ].join('\n')
 
     let appCtx = null
@@ -275,12 +303,74 @@ window.__ModuleLoader__.load({
         }
       }
 
+      /** 客户端拿到的会话清单快照；不可用时返回 null，交给 retain 兜底。 */
+      function sessionListSnapshot(ctx) {
+        const sessions = ctx.get('sessions')
+        if (sessions === undefined || sessions === null) return null
+        const list = sessions.list
+        if (list === undefined || list === null || typeof list.getSnapshot !== 'function') return null
+        try {
+          return list.getSnapshot()
+        } catch (error) {
+          return null
+        }
+      }
+
+      function archivedSessionIds(ctx) {
+        const workspaces = ctx.get('workspaces')
+        if (workspaces === undefined || workspaces === null) return []
+        const list = workspaces.list
+        if (list === undefined || list === null || typeof list.getSnapshot !== 'function') return []
+        try {
+          const snapshot = list.getSnapshot()
+          return snapshot !== null && typeof snapshot === 'object' && Array.isArray(snapshot.archivedSessionIds)
+            ? snapshot.archivedSessionIds
+            : []
+        } catch (error) {
+          return []
+        }
+      }
+
+      /**
+       * 绑定的会话还能不能接着用：归档的必须换新；清单已就绪而里面没有这个 id 的也换新；
+       * 清单还没就绪就放行，让 retain 自己抛错兜底——别因为列表刷新慢就白开一个会话。
+       */
+      function reuseBlocked(ctx, sessionId) {
+        if (sessionId === '') return false
+        if (archivedSessionIds(ctx).includes(sessionId)) return true
+        const list = sessionListSnapshot(ctx)
+        if (list === null || list.phase !== 'ready') return false
+        return !Array.isArray(list.ids) || !list.ids.includes(sessionId)
+      }
+
+      function promptErrorText(result) {
+        const error = result !== null && typeof result === 'object' ? result.error : undefined
+        if (error !== null && typeof error === 'object') {
+          if (typeof error.message === 'string' && error.message !== '') return error.message
+          if (typeof error.code === 'string' && error.code !== '') return error.code
+        }
+        return 'prompt rejected by host'
+      }
+
+      function isMissingSession(result) {
+        const error = result !== null && typeof result === 'object' ? result.error : undefined
+        if (error === null || typeof error !== 'object' || typeof error.code !== 'string') return false
+        return error.code === 'session/not-found' || error.code === 'session/archived'
+      }
+
+      async function promptIn(ctx, sessionId, item) {
+        return await ctx.sessions.using(sessionId, { source: 'commTodo' }, async (reference) => {
+          const binding = await reference.ready
+          return await binding.session.prompt([{ type: 'text', text: buildPrompt(item) }], 'queue')
+        })
+      }
+
       async function dispatch(items) {
         if (snapshot.busy !== '' || items.length === 0) return
         const ctx = appCtx
         if (ctx === null) return
-        // 幂等闸门：已投递过的条目直接跳过。轮询间隔内连点、或多个窗口同时点，都不会重复建会话。
-        const queue = items.filter((item) => isDispatched(item) === false)
+        // 幂等闸门：已投递过的、或别的窗口正在建的，都直接跳过。
+        const queue = items.filter((item) => isDispatched(item) === false && item.pendingDispatch !== true)
         if (queue.length === 0) {
           announce({ kind: 'alreadyDispatched' })
           return
@@ -304,25 +394,75 @@ window.__ModuleLoader__.load({
 
         const created = []
         const failed = []
+        let newCount = 0
+        let reuseCount = 0
+        let reopenedCount = 0
+        let skippedCount = 0
         // 逐条独立成败：中途失败不再整批退出，已完成的那几条照样保留投递记录。
         for (const item of queue) {
+          let claimId = ''
           let started = false
           try {
-            const options = workspaceId === undefined ? {} : { workspaceId }
-            const sessionId = await ctx.sessions.create(options)
-            started = true
-            await ctx.sessions.using(sessionId, { source: 'commTodo' }, async (reference) => {
-              const binding = await reference.ready
-              const result = await binding.session.prompt([{ type: 'text', text: buildPrompt(item) }], 'queue')
-              if (result !== null && typeof result === 'object' && result.ok === false) {
-                throw new Error('prompt rejected by host')
+            // 先抢位置再建会话：抢到 pending 说明另一个窗口正在建，这里不该再造一个孤儿会话。
+            const claim = await request('/claim', { id: item.id })
+            if (claim.duplicate === 'done' || claim.duplicate === 'pending') {
+              skippedCount += 1
+              continue
+            }
+            claimId = typeof claim.claimId === 'string' ? claim.claimId : ''
+            if (claimId === '') throw new Error('claim returned no claimId')
+
+            const bound = typeof item.boundSession === 'string' ? item.boundSession : ''
+            let sessionId = ''
+            let reopenReason = ''
+            if (bound !== '') {
+              if (reuseBlocked(ctx, bound)) {
+                reopenReason = archivedSessionIds(ctx).includes(bound) ? 'archived' : 'missing'
+              } else {
+                try {
+                  const result = await promptIn(ctx, bound, item)
+                  if (isMissingSession(result)) {
+                    reopenReason = 'missing'
+                  } else if (result !== null && typeof result === 'object' && result.ok === false) {
+                    throw new Error(promptErrorText(result))
+                  } else {
+                    sessionId = bound
+                  }
+                } catch (error) {
+                  // retain 会同步抛 unknown session，和 prompt 的 not-found 是同一件事：会话没了。
+                  if (!/unknown session|not found|not-found|released/i.test(messageOf(error))) throw error
+                  reopenReason = 'missing'
+                }
               }
-            })
+            }
+
+            if (sessionId === '') {
+              const options = workspaceId === undefined ? {} : { workspaceId }
+              const fresh = await ctx.sessions.create(options)
+              started = true
+              const result = await promptIn(ctx, fresh, item)
+              if (result !== null && typeof result === 'object' && result.ok === false) {
+                throw new Error(promptErrorText(result))
+              }
+              sessionId = fresh
+              newCount += 1
+              if (reopenReason !== '') reopenedCount += 1
+            } else {
+              reuseCount += 1
+            }
+
             // 先落盘投递记录再处理下一条：后面失败后重试时，前面这些不会被重复投递。
-            await request('/dispatch', { id: item.id, sessionId })
+            await request('/dispatch', { id: item.id, sessionId, claimId })
             created.push(sessionId)
           } catch (error) {
             failed.push({ id: item.id, title: item.title, message: messageOf(error), started })
+            if (claimId !== '') {
+              try {
+                await request('/release', { id: item.id, claimId })
+              } catch (releaseError) {
+                console.warn('[comm-todo] 释放抢占失败：', messageOf(releaseError))
+              }
+            }
           }
         }
 
@@ -332,14 +472,18 @@ window.__ModuleLoader__.load({
             try {
               ui.openSession(created[created.length - 1])
             } catch (error) {
-              console.warn('[comm-todo] 打开新会话失败：', messageOf(error))
+              console.warn('[comm-todo] 打开会话失败：', messageOf(error))
             }
           }
         }
 
         if (failed.length === 0) {
           emit({ busy: '' })
-          announce({ kind: 'dispatched', ok: created.length })
+          if (created.length === 0) {
+            announce({ kind: 'alreadyDispatched' })
+          } else {
+            announce({ kind: 'sent', created: newCount, reused: reuseCount, reopened: reopenedCount })
+          }
         } else {
           emit({ busy: '', error: failureText(failed), errorKind: 'action' })
           if (created.length > 0) {
@@ -397,6 +541,21 @@ window.__ModuleLoader__.load({
         }
       }
 
+      /** 回复走新文件：继承 thread 与全部已知会话，只覆盖本机那一行。 */
+      async function reply(payload) {
+        if (snapshot.busy !== '') return false
+        emit({ busy: 'reply', error: '', notice: null })
+        try {
+          const result = await request('/reply', payload)
+          emit({ busy: '', data: result.state })
+          announce({ kind: 'replied' })
+          return true
+        } catch (error) {
+          emit({ busy: '', error: messageOf(error), errorKind: 'action' })
+          return false
+        }
+      }
+
       return {
         subscribe,
         snapshot: () => snapshot,
@@ -405,6 +564,7 @@ window.__ModuleLoader__.load({
         complete,
         readAll,
         saveConfig,
+        reply,
         openSession,
       }
     }
@@ -421,11 +581,11 @@ window.__ModuleLoader__.load({
       const lines = [
         t('prompt.header').replace('{from}', item.from === '' ? '?' : item.from),
         t('prompt.file') + ': ' + item.path,
-        '',
-        item.body,
-        '',
-        t('prompt.tail'),
       ]
+      if (typeof item.thread === 'string' && item.thread !== '') {
+        lines.push(t('prompt.thread').replace('{thread}', item.thread))
+      }
+      lines.push('', item.body, '', t('prompt.tail'))
       return lines.join('\n')
     }
 
@@ -452,7 +612,13 @@ window.__ModuleLoader__.load({
     }
 
     function noticeText(notice) {
-      if (notice.kind === 'dispatched') return t('notice.dispatched') + ' ×' + String(notice.ok)
+      if (notice.kind === 'sent') {
+        const parts = []
+        if (notice.created > 0) parts.push(t('notice.dispatched').replace('{n}', String(notice.created)))
+        if (notice.reused > 0) parts.push(t('notice.continued').replace('{n}', String(notice.reused)))
+        if (notice.reopened > 0) parts.push(t('notice.reopened').replace('{n}', String(notice.reopened)))
+        return parts.join(' · ')
+      }
       if (notice.kind === 'partial') {
         return t('notice.partial').replace('{ok}', String(notice.ok)).replace('{fail}', String(notice.fail))
       }
@@ -469,28 +635,64 @@ window.__ModuleLoader__.load({
       return month + '-' + day
     }
 
+    /** 默认回复给「对面那一方」：收到的给 from，发出的给 to。 */
+    /**
+     * 回复的对象：一般是 `to`；但收到的待办里 `to` 是本机自己，
+     * 这时该回给 `from`（对端列表为空时尤其要靠这个兜底）。
+     */
+    function peerOf(item, device) {
+      const from = typeof item.from === 'string' ? item.from : ''
+      const to = typeof item.to === 'string' ? item.to : ''
+      if (device !== undefined && device !== '' && to === device) return from
+      if (to !== '') return to
+      return from
+    }
+
     function Row(props) {
       const item = props.item
       const [open, setOpen] = useState(false)
+      const [replying, setReplying] = useState(false)
+      const [replyText, setReplyText] = useState('')
+      const [replyTo, setReplyTo] = useState(peerOf(item, props.device))
       const busy = props.busy
       const dispatched = isDispatched(item)
+      const pending = item.pendingDispatch === true
       const actions = []
-      if (props.canDispatch === true) {
-        // 已经投递过的条目不再给「处理」按钮，改成一个能回到那个会话的入口。
-        actions.push(dispatched
-          ? h('button', {
-              key: 'open',
-              type: 'button',
-              className: 'ct-btn',
-              onClick: () => { props.onOpenSession(item.dispatched.sessionId) },
-            }, t('action.openSession'))
-          : h('button', {
-              key: 'dispatch',
-              type: 'button',
-              className: 'ct-btn',
-              disabled: busy !== '',
-              onClick: () => { props.onDispatch(item) },
-            }, t('action.dispatch')))
+      // 已经投递过的条目不再给「处理」按钮，改成一个能回到那个会话的入口；
+      // 已完成的条目也走这条路，否则历史线索只剩「回复」没有一个回原会话的入口。
+      if (dispatched && typeof props.onOpenSession === 'function') {
+        actions.push(h('button', {
+          key: 'open',
+          type: 'button',
+          className: 'ct-btn',
+          onClick: () => { props.onOpenSession(item.dispatched.sessionId) },
+        }, t('action.openSession')))
+      } else if (props.canDispatch === true) {
+        if (pending) {
+          actions.push(h('button', {
+            key: 'pending',
+            type: 'button',
+            className: 'ct-btn',
+            disabled: true,
+          }, t('state.pending')))
+        } else {
+          actions.push(h('button', {
+            key: 'dispatch',
+            type: 'button',
+            className: 'ct-btn',
+            disabled: busy !== '',
+            onClick: () => { props.onDispatch(item) },
+          }, t('action.dispatch')))
+        }
+      }
+      if (props.canReply === true) {
+        actions.push(h('button', {
+          key: 'reply',
+          type: 'button',
+          className: 'ct-btn',
+          disabled: busy !== '',
+          onClick: () => setReplying(!replying),
+        }, t('action.reply')))
       }
       if (props.canComplete !== false) {
         actions.push(h('button', {
@@ -501,6 +703,16 @@ window.__ModuleLoader__.load({
           onClick: () => { props.onComplete(item) },
         }, t('action.complete')))
       }
+
+      const peers = Array.isArray(props.peers)
+        ? props.peers.filter((peer) => typeof peer === 'string' && peer !== '' && peer !== props.device)
+        : []
+      const fallbackPeer = peerOf(item, props.device)
+      const targets = peers.length > 0 ? peers : (fallbackPeer === '' ? [] : [fallbackPeer])
+      const target = targets.includes(replyTo) ? replyTo : (targets.length > 0 ? targets[0] : '')
+      const sessionForReply = dispatched
+        ? item.dispatched.sessionId
+        : (typeof item.boundSession === 'string' ? item.boundSession : '')
 
       // 未读只属于「收到的待办」；发出的待办不该带红点，也不该显示未读。
       const unread = props.trackUnread === true && item.read === false
@@ -523,14 +735,57 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ct-row-title' },
               unread ? h('span', { className: 'ct-dot' }) : null,
               h('span', null, item.title),
-              dispatched ? h('span', { className: 'ct-tag' }, t('state.dispatched')) : null),
+              item.thread !== '' && item.thread !== undefined
+                ? h('span', { className: 'ct-tag' }, t('tag.thread'))
+                : null,
+              dispatched ? h('span', { className: 'ct-tag' }, t('state.dispatched')) : null,
+              pending ? h('span', { className: 'ct-tag' }, t('state.pending')) : null),
             h('div', { className: 'ct-row-meta' },
               (item.from === '' ? '?' : item.from) + ' \u2192 ' + (item.to === '' ? '?' : item.to)
                 + ' \u00b7 ' + dayOf(item.created)
                 + (unread ? ' \u00b7 ' + t('state.unread') : ''))),
           h('div', { className: 'ct-row-actions' }, actions)),
         // 预览放在按钮外：可以选中复制，也能占满整行宽度。
-        open ? h('div', { className: 'ct-preview' }, item.body) : null)
+        open ? h('div', { className: 'ct-preview' }, item.body) : null,
+        replying ? h('div', { className: 'ct-reply' },
+          targets.length === 0
+            ? h('div', { className: 'ct-hint' }, t('error.replyTarget'))
+            : h('div', { className: 'ct-reply-head' },
+                h('span', { className: 'ct-label' }, t('reply.to')),
+                h('select', {
+                  className: 'ct-select',
+                  value: target,
+                  onChange: (event) => setReplyTo(event.target.value),
+                }, targets.map((peer) => h('option', { key: peer, value: peer }, peer)))),
+          h('textarea', {
+            className: 'ct-input ct-textarea',
+            rows: 3,
+            value: replyText,
+            placeholder: t('reply.placeholder'),
+            onChange: (event) => setReplyText(event.target.value),
+          }),
+          h('div', { className: 'ct-foot' },
+            h('button', {
+              type: 'button',
+              className: 'ct-btn',
+              onClick: () => { setReplying(false); setReplyText('') },
+            }, t('reply.cancel')),
+            h('button', {
+              type: 'button',
+              className: 'ct-btn ct-btn-primary',
+              disabled: busy !== '' || target === '' || replyText.trim() === '',
+              onClick: () => {
+                void props.onReply({
+                  thread: item.thread === undefined ? '' : item.thread,
+                  to: target,
+                  body: replyText.trim(),
+                  sessionId: sessionForReply,
+                })
+                setReplyText('')
+                setReplying(false)
+              },
+            }, t('reply.send'))))
+        : null)
     }
 
     function Section(props) {
@@ -546,10 +801,14 @@ window.__ModuleLoader__.load({
               item,
               busy: props.busy,
               canDispatch: props.canDispatch === true,
+              canReply: props.canReply === true,
               canComplete: props.canComplete !== false,
               trackUnread: props.trackUnread === true,
+              device: props.device,
+              peers: props.peers,
               onDispatch: props.onDispatch,
               onComplete: props.onComplete,
+              onReply: props.onReply,
               onOpenSession: props.onOpenSession,
             })))
     }
@@ -668,9 +927,13 @@ window.__ModuleLoader__.load({
                 items: incoming,
                 busy: snapshot.busy,
                 canDispatch: true,
+                canReply: true,
                 trackUnread: true,
+                device: data.device,
+                peers: data.peers,
                 onDispatch: (item) => { void store.dispatch([item]) },
                 onComplete: (item) => { void store.complete(item.id) },
+                onReply: (payload) => { void store.reply(payload) },
                 onOpenSession: (sessionId) => { store.openSession(sessionId) },
               }),
               h(Section, {
@@ -679,6 +942,10 @@ window.__ModuleLoader__.load({
                 items: data.outgoing,
                 busy: snapshot.busy,
                 canDispatch: false,
+                canReply: true,
+                device: data.device,
+                peers: data.peers,
+                onReply: (payload) => { void store.reply(payload) },
                 onComplete: (item) => { void store.complete(item.id) },
               }),
               data.showDone === true
@@ -688,7 +955,12 @@ window.__ModuleLoader__.load({
                     items: data.done,
                     busy: snapshot.busy,
                     canDispatch: false,
+                    canReply: true,
                     canComplete: false,
+                    device: data.device,
+                    peers: data.peers,
+                    onReply: (payload) => { void store.reply(payload) },
+                    onOpenSession: (sessionId) => { store.openSession(sessionId) },
                     onComplete: () => {},
                   })
                 : h('div', { className: 'ct-section' },

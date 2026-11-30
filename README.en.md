@@ -24,6 +24,7 @@ dsh-comm-todo makes the task itself the transport. A task is a Markdown file; an
 - **A red unread badge** on the sidebar entry and on the conversation toolbar — you see new work without opening anything.
 - **One-click dispatch.** *Handle* turns a todo into a new DSH session and sends the todo body as the prompt. *Handle all unread* does the whole batch.
 - **Dispatch is idempotent.** A dispatched todo is recorded locally, so the button becomes *Open session* and repeated clicks can never spawn a second session.
+- **A back-and-forth stays in one session.** A thread may take several rounds, and each round returns to the session that handled it — instead of opening a fresh one and losing the context.
 - **Partial failure is reported honestly.** If 3 of 5 dispatches fail, the other 2 stay handled, the failures stay unread and retryable, and the panel says exactly which ones failed and why.
 - **Done** moves the file into `todo/done/` — the plugin never edits a todo in place.
 - **A full-page `Todo` view** next to the conversation tab, for when the sidebar is closed.
@@ -97,18 +98,45 @@ Do not touch the production keyring.
 
 The filename is `<YYYYMMDD>-<from>-to-<to>-<topic>.md`. The body becomes the prompt of the session that handles it, so write it for an agent: the goal, the constraints, and how you will know it is done.
 
-You do not have to write it by hand — any agent on the sending machine can create the file for you.
+You do not have to write it by hand — any agent on the sending machine can create the file for you. In a session, `/todo desktop rotate the staging key` writes one and records the current session id with it.
+
+## One thread, one session
+
+A handoff is rarely a single round trip. A **thread** ties the rounds of one task together, and `session-<device>` tells each machine which session to go back to:
+
+```markdown
+---
+type: todo
+thread: 7f3c9a2e
+from: laptop
+to: desktop
+created: 2026-11-30T18:45:00+08:00
+session-desktop: session-31bd…
+---
+```
+
+Four rules:
+
+- `thread` is generated once per thread and never changes; a reply is another file that copies it along with every `session-*` line.
+- Each machine reads only its own `session-<itself>` line, and **Handle** continues in that session instead of opening another one.
+- If that session was archived or deleted, a new one is created and you are told that this is a **reopen**, not a continuation.
+- Files are still append-only: a new session id cannot be written back into an old file, so it travels forward with the next file.
+
+Every item has a **Reply** action: it inherits the thread and the whole session map, overwrites only its own line, and lands as a new file. When the other side handles it, it returns to *its* session — so the task has exactly one session on each machine.
+
+A thread survives **Done** too: the file moves into `todo/done/` and its session map moves with it (the mark key becomes `done/<name>`), so with *show completed* turned on, old items still show as dispatched and can still be replied to.
 
 ## Everyday use
 
 | Action | What happens |
 | --- | --- |
 | open the panel | last 5 s of state; unread count on the toolbar chip |
-| **Handle** | new session, todo body as the prompt, todo marked dispatched |
+| **Handle** | continues the bound session if there is one, otherwise a new one; todo body as the prompt, todo marked dispatched |
+| **Reply** | writes a new todo in the same thread, inheriting thread and session map |
 | **Handle all unread** | the same, per item; a failure does not stop the batch |
 | **Open session** | jump to the session that was created for that todo |
 | **Mark all read** | clears the red badge without dispatching |
-| **Done** | `mv` the file into `todo/done/` and drop its local marks |
+| **Done** | `mv` the file into `todo/done/` and keep its marks under `done/<name>`, so old items can still be replied to |
 | **Settings** | device alias, synced folder, whether to show completed items |
 
 ## Where state lives
@@ -119,7 +147,7 @@ Everything this plugin remembers stays **outside** the synced folder, in `~/.dsh
 | --- | --- |
 | `config.json` | device alias, synced folder, show-done flag |
 | `read.json` | which todos this machine has read |
-| `dispatched.json` | todo id → `{ sessionId, at }`, the idempotency record |
+| `dispatched.json` | todo id → `{ sessionId, claimId, at }`, the idempotency record; a pending claim stops two windows from creating two sessions |
 
 Because read/dispatch marks are per-machine, two machines can never fight over the same file. The synced tree stays append-only.
 
@@ -158,7 +186,7 @@ That said, nothing stops you from **also** committing that folder for an audit t
 
 No build step — it is plain ESM plus a `window.__ModuleLoader__` client bundle.
 
-- `index.js` — Host half: scans `todo/` and `todo/done/`, watches the folder, and serves `/comm-todo/api/{state,config,read,complete,dispatch}` on the loopback web server.
+- `index.js` — Host half: scans `todo/` and `todo/done/`, watches the folder, serves `/comm-todo/api/{state,config,read,complete,claim,release,dispatch,reply}` on the loopback web server, and registers the `/todo` command.
 - `client.js` — Client half: right-sidebar pane, conversation-toolbar chip, full-page view, zh/en dictionaries, all styling through `--dsw-alias-*` tokens.
 - `cordis.patch.yml` — inserts the plugin into the Cordis app.
 
