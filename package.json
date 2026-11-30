@@ -1,0 +1,51 @@
+{
+  "name": "dsh-comm-todo",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Cross-device todo inbox for DeepSeek Harness: tasks written as Markdown in a synced folder show up on your other machines, and one click hands them to a local agent session.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "todo",
+    "cross-device",
+    "sync",
+    "obsidian"
+  ],
+  "license": "MIT",
+  "author": "16bh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/16bh/dsh-comm-todo.git"
+  },
+  "homepage": "https://github.com/16bh/dsh-comm-todo#readme",
+  "bugs": {
+    "url": "https://github.com/16bh/dsh-comm-todo/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE",
+    "docs"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  }
+}

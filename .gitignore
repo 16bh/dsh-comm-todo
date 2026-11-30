@@ -1,0 +1,5 @@
+node_modules/
+.DS_Store
+
+# Internal design notes, not part of the public repo.
+DESIGN.md

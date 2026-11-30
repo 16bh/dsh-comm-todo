@@ -1,0 +1,150 @@
+# dsh-comm-todo
+
+**A cross-device todo inbox for DeepSeek Harness.** Write a task down as a Markdown file in a folder both machines sync; the other machine's DSH picks it up, shows a red badge, and one click turns it into a fresh agent session that actually does the work.
+
+![The todo panel in DSH's right sidebar](docs/sidebar.png)
+
+## The problem this solves
+
+A DSH session belongs to one machine. Your work does not.
+
+You read a stack trace on the laptop and want the desktop to fix it — the desktop has the repo checkout, the long build, the credentials, the GPU. Today that handoff goes through a chat window to yourself, a notes app, or a copy-paste, and three things break every time:
+
+1. **The context is lost in transit.** Half of what made the task obvious is in the conversation you were just reading.
+2. **It never gets done.** Nothing on the other side is *waiting* for it, so it sits in an inbox nobody opens.
+3. **There is no record.** Who asked whom, when, and whether it was ever handled — all gone.
+
+dsh-comm-todo makes the task itself the transport. A task is a Markdown file; any file-sync tool (Syncthing, iCloud Drive, Dropbox, a NAS share, Nextcloud, even a Git repo) carries it. The receiving DSH surfaces it as an unread item, and one click ends the handoff in **execution** — a new session on the machine that can do the work, with the task body already as its first prompt — instead of in yet another inbox.
+
+## What you get
+
+- **A right-sidebar panel** with three sections: *Received*, *Sent*, *Done*.
+- **A red unread badge** on the sidebar entry and on the conversation toolbar — you see new work without opening anything.
+- **One-click dispatch.** *Handle* turns a todo into a new DSH session and sends the todo body as the prompt. *Handle all unread* does the whole batch.
+- **Dispatch is idempotent.** A dispatched todo is recorded locally, so the button becomes *Open session* and repeated clicks can never spawn a second session.
+- **Partial failure is reported honestly.** If 3 of 5 dispatches fail, the other 2 stay handled, the failures stay unread and retryable, and the panel says exactly which ones failed and why.
+- **Done** moves the file into `todo/done/` — the plugin never edits a todo in place.
+- **A full-page `Todo` view** next to the conversation tab, for when the sidebar is closed.
+- Light and dark themes, `zh`/`en` UI.
+
+## Install
+
+### From the plugin market
+
+Once the plugin is listed in **dsh-market**, install it from *Plugins → Plugin market* inside DSH.
+
+### Manually (works today)
+
+```bash
+git clone https://github.com/16bh/dsh-comm-todo.git ~/dsh-comm-todo
+```
+
+Add it to your profile — `~/.dsh/profiles/<profile>/package.json`:
+
+```jsonc
+{
+  "dependencies": {
+    "dsh-comm-todo": "link:/home/you/dsh-comm-todo"   // absolute path to the clone
+  },
+  "dsh": {
+    "profile": {
+      "bundles": [
+        // ... your existing bundles ...
+        "dsh-comm-todo"
+      ]
+    }
+  }
+}
+```
+
+Install the profile's dependencies (`pnpm install` in the profile directory) and restart DSH.
+
+## Set up two machines
+
+1. Pick a folder both machines sync, e.g. `~/Sync/Comm`.
+2. On each machine open the panel → **Settings**, set **this device's alias** (`laptop`, `desktop`, whatever) and the **synced folder**. The two aliases must be different.
+3. That is all. Create `Comm/todo/` in the synced folder if it does not exist yet — the plugin will tell you the folder is missing rather than silently showing an empty list.
+
+## Writing a todo
+
+A todo is one file, one task, created once and never edited:
+
+```
+<root>/todo/20261130-laptop-to-desktop-rotate-the-api-key.md
+```
+
+```markdown
+---
+type: todo
+from: laptop
+to: desktop
+created: 2026-11-30T17:00:00+08:00
+---
+
+# Rotate the API key
+
+The staging key leaked into the build log. Revoke it, issue a new one,
+and re-run the smoke tests before the demo.
+
+Do not touch the production keyring.
+```
+
+The filename is `<YYYYMMDD>-<from>-to-<to>-<topic>.md`. The body becomes the prompt of the session that handles it, so write it for an agent: the goal, the constraints, and how you will know it is done.
+
+You do not have to write it by hand — any agent on the sending machine can create the file for you.
+
+## Everyday use
+
+| Action | What happens |
+| --- | --- |
+| open the panel | last 5 s of state; unread count on the toolbar chip |
+| **Handle** | new session, todo body as the prompt, todo marked dispatched |
+| **Handle all unread** | the same, per item; a failure does not stop the batch |
+| **Open session** | jump to the session that was created for that todo |
+| **Mark all read** | clears the red badge without dispatching |
+| **Done** | `mv` the file into `todo/done/` and drop its local marks |
+| **Settings** | device alias, synced folder, whether to show completed items |
+
+## Where state lives
+
+Everything this plugin remembers stays **outside** the synced folder, in `~/.dsh/comm-todo/`:
+
+| File | Purpose |
+| --- | --- |
+| `config.json` | device alias, synced folder, show-done flag |
+| `read.json` | which todos this machine has read |
+| `dispatched.json` | todo id → `{ sessionId, at }`, the idempotency record |
+
+Because read/dispatch marks are per-machine, two machines can never fight over the same file. The synced tree stays append-only.
+
+## Why one file per todo — and why not a shared JSON
+
+File-sync tools diff and replace **whole files**. If both machines write to the same shared `todos.json`, one edit overwrites the other, and the sync tool drops a conflict copy next to it. That is why this protocol is append-only:
+
+- a todo is **created** by writing a new file (no two machines ever write the same path);
+- a todo is **completed** by *moving* it into `done/`, which is still a per-file operation;
+- a todo is **never edited in place** by the plugin.
+
+The same reasoning is why the "handled" flag is local instead of a field in the todo file.
+
+## Limitations
+
+- Both machines need DSH installed and the same folder synced. This is a courier, not a server.
+- Delivery latency is your sync tool's latency; the panel only polls every 5 seconds.
+- Todos are **plaintext** in the synced folder. Do not put secrets in them, or encrypt the whole folder yourself.
+- The UI is web-only (the plugin registers a sidebar pane and a conversation view).
+- Host routes are loopback-only and validated against the app's own origin; the panel is not reachable from other devices.
+
+## Development
+
+No build step — it is plain ESM plus a `window.__ModuleLoader__` client bundle.
+
+- `index.js` — Host half: scans `todo/` and `todo/done/`, watches the folder, and serves `/comm-todo/api/{state,config,read,complete,dispatch}` on the loopback web server.
+- `client.js` — Client half: right-sidebar pane, conversation-toolbar chip, full-page view, zh/en dictionaries, all styling through `--dsw-alias-*` tokens.
+- `cordis.patch.yml` — inserts the plugin into the Cordis app.
+
+After editing `index.js` you must **restart DSH** (Host code is not reloaded by a page refresh); `client.js` changes apply on reload.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
