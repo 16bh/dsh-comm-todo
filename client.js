@@ -90,6 +90,7 @@ window.__ModuleLoader__.load({
       'state.pending': '处理中',
       'tag.thread': '线程',
       'tag.continues': '续本线程会话',
+      'tag.archived': '线程会话已归档',
       'reply.to': '回复给',
       'reply.placeholder': '写清楚要对方做什么，这条会作为新待办发出去',
       'reply.send': '发送',
@@ -98,6 +99,15 @@ window.__ModuleLoader__.load({
       'notice.reopened': '{n} 条的原会话已不在，已新开会话',
       'notice.replied': '回复已发出',
       'error.replyTarget': '没有可用的对端别名，先在设置里填好本机别名并收到或发出过至少一条待办',
+      'action.new': '新建待办',
+      'new.to': '发给',
+      'new.toPlaceholder': '对端别名',
+      'new.placeholder': '写清楚要对方做什么。发出时会把当前会话登记成 session-<你>，对端处理时能直接回到这段对话。',
+      'new.send': '发出',
+      'new.cancel': '取消',
+      'new.noSession': '当前不在对话里，这条待办不会绑定会话',
+      'new.badPeer': '对端别名只能是字母、数字、- 和 _',
+      'notice.created': '待办已发出',
     }
 
     const en = {
@@ -152,6 +162,7 @@ window.__ModuleLoader__.load({
       'state.pending': 'in progress',
       'tag.thread': 'thread',
       'tag.continues': 'continues thread',
+      'tag.archived': 'thread session archived',
       'reply.to': 'Reply to',
       'reply.placeholder': 'Say what you need from the other side; this goes out as a new todo',
       'reply.send': 'Send',
@@ -160,6 +171,15 @@ window.__ModuleLoader__.load({
       'notice.reopened': '{n} bound session(s) were gone, opened new ones',
       'notice.replied': 'Reply sent',
       'error.replyTarget': 'No peer to reply to yet. Set this device alias and have at least one todo in flight.',
+      'action.new': 'New todo',
+      'new.to': 'To',
+      'new.toPlaceholder': 'peer alias',
+      'new.placeholder': 'Say exactly what the other side should do. Sending records this session as session-<you>, so the peer lands back in this conversation.',
+      'new.send': 'Send',
+      'new.cancel': 'Cancel',
+      'new.noSession': 'Not inside a conversation, so this todo will not bind a session',
+      'new.badPeer': 'A peer alias may only use letters, digits, - and _',
+      'notice.created': 'Todo sent',
     }
 
     const CSS = [
@@ -326,45 +346,6 @@ window.__ModuleLoader__.load({
       }
 
       /** 客户端拿到的会话清单快照；不可用时返回 null，交给 retain 兜底。 */
-      function sessionListSnapshot(ctx) {
-        const sessions = ctx.get('sessions')
-        if (sessions === undefined || sessions === null) return null
-        const list = sessions.list
-        if (list === undefined || list === null || typeof list.getSnapshot !== 'function') return null
-        try {
-          return list.getSnapshot()
-        } catch (error) {
-          return null
-        }
-      }
-
-      function archivedSessionIds(ctx) {
-        const workspaces = ctx.get('workspaces')
-        if (workspaces === undefined || workspaces === null) return []
-        const list = workspaces.list
-        if (list === undefined || list === null || typeof list.getSnapshot !== 'function') return []
-        try {
-          const snapshot = list.getSnapshot()
-          return snapshot !== null && typeof snapshot === 'object' && Array.isArray(snapshot.archivedSessionIds)
-            ? snapshot.archivedSessionIds
-            : []
-        } catch (error) {
-          return []
-        }
-      }
-
-      /**
-       * 绑定的会话还能不能接着用：归档的必须换新；清单已就绪而里面没有这个 id 的也换新；
-       * 清单还没就绪就放行，让 retain 自己抛错兜底——别因为列表刷新慢就白开一个会话。
-       */
-      function reuseBlocked(ctx, sessionId) {
-        if (sessionId === '') return false
-        if (archivedSessionIds(ctx).includes(sessionId)) return true
-        const list = sessionListSnapshot(ctx)
-        if (list === null || list.phase !== 'ready') return false
-        return !Array.isArray(list.ids) || !list.ids.includes(sessionId)
-      }
-
       function promptErrorText(result) {
         const error = result !== null && typeof result === 'object' ? result.error : undefined
         if (error !== null && typeof error === 'object') {
@@ -438,7 +419,7 @@ window.__ModuleLoader__.load({
             // 这时用本机在这个线程里处理过的会话续上，而不是另起一个。
             const bound = typeof item.boundSession === 'string' && item.boundSession !== ''
               ? item.boundSession
-              : (typeof item.threadSession === 'string' ? item.threadSession : '')
+              : usableThreadSession(item)
             let sessionId = ''
             let reopenReason = ''
             if (bound !== '') {
@@ -567,14 +548,17 @@ window.__ModuleLoader__.load({
         }
       }
 
-      /** 回复走新文件：继承 thread 与全部已知会话，只覆盖本机那一行。 */
-      async function reply(payload) {
+      /**
+       * 写一条新待办。thread 为空＝这条线索的第一条（新建），有 thread＝下一轮（回复）；
+       * 两种情况都走 /reply：把本机会话写进 session-<自己>，并继承线程里已有的对端会话。
+       */
+      async function reply(payload, noticeKind) {
         if (snapshot.busy !== '') return false
         emit({ busy: 'reply', error: '', notice: null })
         try {
           const result = await request('/reply', payload)
           emit({ busy: '', data: result.state })
-          announce({ kind: 'replied' })
+          announce({ kind: typeof noticeKind === 'string' && noticeKind !== '' ? noticeKind : 'replied' })
           return true
         } catch (error) {
           emit({ busy: '', error: messageOf(error), errorKind: 'action' })
@@ -674,6 +658,60 @@ window.__ModuleLoader__.load({
       return from
     }
 
+    function sessionListSnapshot(ctx) {
+      const sessions = ctx.get('sessions')
+      if (sessions === undefined || sessions === null) return null
+      const list = sessions.list
+      if (list === undefined || list === null || typeof list.getSnapshot !== 'function') return null
+      try {
+        return list.getSnapshot()
+      } catch (error) {
+        return null
+      }
+    }
+
+    function archivedSessionIds(ctx) {
+      const workspaces = ctx.get('workspaces')
+      if (workspaces === undefined || workspaces === null) return []
+      const list = workspaces.list
+      if (list === undefined || list === null || typeof list.getSnapshot !== 'function') return []
+      try {
+        const snapshot = list.getSnapshot()
+        return snapshot !== null && typeof snapshot === 'object' && Array.isArray(snapshot.archivedSessionIds)
+          ? snapshot.archivedSessionIds
+          : []
+      } catch (error) {
+        return []
+      }
+    }
+
+    /**
+     * 绑定的会话还能不能接着用：归档的必须换新；清单已就绪而里面没有这个 id 的也换新；
+     * 清单还没就绪就放行，让 retain 自己抛错兜底——别因为列表刷新慢就白开一个会话。
+     */
+    function reuseBlocked(ctx, sessionId) {
+      if (sessionId === '') return false
+      if (archivedSessionIds(ctx).includes(sessionId)) return true
+      const list = sessionListSnapshot(ctx)
+      if (list === null || list.phase !== 'ready') return false
+      return !Array.isArray(list.ids) || !list.ids.includes(sessionId)
+    }
+
+    /**
+     * 线程里第一个还能用的会话：最新的那个可能已经被归档，归档了就往旧的回溯。
+     * 全部不可用才返回空串，交给上层重开一个新会话。
+     */
+    function usableThreadSession(item) {
+      const list = Array.isArray(item.threadSessionList) ? item.threadSessionList : []
+      for (const entry of list) {
+        const id = entry !== null && typeof entry === 'object' && typeof entry.sessionId === 'string' ? entry.sessionId : ''
+        if (id !== '' && !reuseBlocked(appCtx, id)) return id
+      }
+      if (list.length > 0) return ''
+      const single = typeof item.threadSession === 'string' ? item.threadSession : ''
+      return single !== '' && !reuseBlocked(appCtx, single) ? single : ''
+    }
+
     function Row(props) {
       const item = props.item
       const [open, setOpen] = useState(false)
@@ -736,13 +774,17 @@ window.__ModuleLoader__.load({
       const fallbackPeer = peerOf(item, props.device)
       const targets = peers.length > 0 ? peers : (fallbackPeer === '' ? [] : [fallbackPeer])
       const target = targets.includes(replyTo) ? replyTo : (targets.length > 0 ? targets[0] : '')
+      const threadTarget = usableThreadSession(item)
       const sessionForReply = dispatched
         ? item.dispatched.sessionId
         : (typeof item.boundSession === 'string' && item.boundSession !== ''
             ? item.boundSession
-            : (typeof item.threadSession === 'string' ? item.threadSession : ''))
-      // 还没处理过、但本机在这个线程里已经有会话：处理时会回到那个会话。
-      const continuesThread = !dispatched && typeof item.threadSession === 'string' && item.threadSession !== ''
+            : threadTarget)
+      // 还没处理过、但本机在这个线程里还有能用的会话：处理时会回到那个会话。
+      const continuesThread = !dispatched && threadTarget !== ''
+      // 线程里有过会话但全被归档了：告诉人这次会重开，别让人以为还在续。
+      const threadArchived = !dispatched && !continuesThread
+        && Array.isArray(item.threadSessionList) && item.threadSessionList.length > 0
 
       // 未读只属于「收到的待办」；发出的待办不该带红点，也不该显示未读。
       const unread = props.trackUnread === true && item.read === false
@@ -770,6 +812,7 @@ window.__ModuleLoader__.load({
                 : null,
               dispatched ? h('span', { className: 'ct-tag' }, t('state.dispatched')) : null,
               continuesThread ? h('span', { className: 'ct-tag' }, t('tag.continues')) : null,
+              threadArchived ? h('span', { className: 'ct-tag' }, t('tag.archived')) : null,
               pending ? h('span', { className: 'ct-tag' }, t('state.pending')) : null),
             h('div', { className: 'ct-row-meta' },
               (item.from === '' ? '?' : item.from) + ' \u2192 ' + (item.to === '' ? '?' : item.to)
@@ -886,9 +929,63 @@ window.__ModuleLoader__.load({
           }, t('action.save'))))
     }
 
+    const PEER_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/
+
+    /**
+     * 新建一条待办。发出时把当前会话登记成 session-<本机>，对端处理时会直接回到这段对话；
+     * 手写文件做不到这件事——写文件的进程不知道自己在哪个会话里。
+     */
+    function Compose(props) {
+      const peers = Array.isArray(props.peers) ? props.peers : []
+      const [to, setTo] = useState(peers.length > 0 ? peers[0] : '')
+      const [body, setBody] = useState('')
+      const peer = to.trim()
+      const badPeer = peer !== '' && PEER_RE.test(peer) === false
+      const canSend = props.busy === '' && PEER_RE.test(peer) && body.trim() !== ''
+      return h('div', { className: 'ct-reply' },
+        h('div', { className: 'ct-reply-head' },
+          h('span', { className: 'ct-label' }, t('new.to')),
+          h('input', {
+            className: 'ct-input',
+            value: to,
+            list: peers.length > 0 ? 'ct-peer-options' : undefined,
+            placeholder: t('new.toPlaceholder'),
+            onChange: (event) => setTo(event.target.value),
+          })),
+        peers.length > 0
+          ? h('datalist', { id: 'ct-peer-options' },
+              peers.map((value) => h('option', { key: value, value: value })))
+          : null,
+        h('textarea', {
+          className: 'ct-input ct-textarea',
+          rows: 4,
+          value: body,
+          placeholder: t('new.placeholder'),
+          onChange: (event) => setBody(event.target.value),
+        }),
+        badPeer ? h('div', { className: 'ct-hint' }, t('new.badPeer')) : null,
+        props.sessionId === '' ? h('div', { className: 'ct-hint' }, t('new.noSession')) : null,
+        h('div', { className: 'ct-foot' },
+          h('button', {
+            type: 'button',
+            className: 'ct-btn',
+            onClick: () => { props.onCancel() },
+          }, t('new.cancel')),
+          h('button', {
+            type: 'button',
+            className: 'ct-btn ct-btn-primary',
+            disabled: canSend === false,
+            onClick: () => {
+              if (canSend === false) return
+              void props.onCreate({ to: peer, body: body.trim(), sessionId: props.sessionId })
+            },
+          }, t('new.send'))))
+    }
+
     function Panel(props) {
       const snapshot = useStore()
       const [showSettings, setShowSettings] = useState(false)
+      const [showNew, setShowNew] = useState(false)
       const data = snapshot.data
       const unread = data === null ? 0 : data.unread
       const incoming = data === null ? [] : data.incoming
@@ -920,6 +1017,12 @@ window.__ModuleLoader__.load({
           h('button', {
             type: 'button',
             className: 'ct-btn',
+            disabled: snapshot.busy !== '' || data === null,
+            onClick: () => setShowNew(!showNew),
+          }, showNew ? t('new.cancel') : t('action.new')),
+          h('button', {
+            type: 'button',
+            className: 'ct-btn',
             disabled: snapshot.busy !== '',
             onClick: () => { void store.refresh() },
           }, t('panel.refresh')),
@@ -931,6 +1034,19 @@ window.__ModuleLoader__.load({
             'aria-pressed': showSettings ? 'true' : 'false',
             onClick: () => setShowSettings(!showSettings),
           }, h(GearIcon))),
+        showNew
+          ? h(Compose, {
+              peers: data === null ? [] : data.peers,
+              sessionId: typeof props.sessionId === 'string' ? props.sessionId : '',
+              busy: snapshot.busy,
+              onCancel: () => setShowNew(false),
+              onCreate: (payload) => {
+                void store.reply(payload, 'created').then((ok) => {
+                  if (ok) setShowNew(false)
+                })
+              },
+            })
+          : null,
         unread > 0
           ? h('div', { className: 'ct-actions' },
               h('button', {
@@ -1035,8 +1151,12 @@ window.__ModuleLoader__.load({
     }
 
     /** 右侧栏正文：宿主把 useTabInfo / sessionId 等标准 props 一起传进来，这里只画列表。 */
-    function TodoSidebarBody() {
-      return h(Panel, null)
+    function TodoSidebarBody(props) {
+      // 「新建待办」要用它把这条线索绑到当前对话上；拿不到就退化成不带会话行的待办。
+      const sessionId = props !== null && typeof props === 'object' && typeof props.sessionId === 'string'
+        ? props.sessionId
+        : ''
+      return h(Panel, { sessionId: sessionId })
     }
 
     return {

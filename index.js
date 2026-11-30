@@ -254,20 +254,27 @@ function scan(config) {
   // 文件里的 session-<本机> 行只有「回复」和 /todo 才会写；对端若是直接写文件的
   // agent，就永远不会有这一行。所以再按 thread 兜一层：本机在这个线程里处理过
   // 的任何一条，其会话都可以拿来续，同一件事在本机只用一个会话。
-  const threadSessions = new Map()
+  // 同一个线程可能在本机留下多个会话（旧的那个被归档了就会重开一个），所以这里保留
+  // 全部候选并按时间倒序排；客户端从新到旧挑第一个还能用的，而不是只看最新那个。
+  const threadHistory = new Map()
   for (const item of records) {
     const record = item.record
     if (record.thread === '' || record.dispatched === null) continue
     const at = record.dispatched.at === null ? '' : record.dispatched.at
-    const previous = threadSessions.get(record.thread)
-    if (previous === undefined || String(at) >= String(previous.at)) {
-      threadSessions.set(record.thread, { sessionId: record.dispatched.sessionId, at })
+    const list = threadHistory.get(record.thread) === undefined ? [] : threadHistory.get(record.thread)
+    if (!list.some((entry) => entry.sessionId === record.dispatched.sessionId)) {
+      list.push({ sessionId: record.dispatched.sessionId, at })
     }
+    threadHistory.set(record.thread, list)
+  }
+  for (const list of threadHistory.values()) {
+    list.sort((left, right) => (String(left.at) < String(right.at) ? 1 : (String(left.at) > String(right.at) ? -1 : 0)))
   }
   for (const item of records) {
     const record = item.record
-    const known = record.thread !== '' ? threadSessions.get(record.thread) : undefined
-    record.threadSession = record.boundSession === null && known !== undefined ? known.sessionId : null
+    const history = record.thread !== '' && threadHistory.has(record.thread) ? threadHistory.get(record.thread) : []
+    record.threadSessionList = record.boundSession === null ? history : []
+    record.threadSession = record.threadSessionList.length > 0 ? record.threadSessionList[0].sessionId : null
   }
 
   const incoming = []
