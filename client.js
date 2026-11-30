@@ -17,6 +17,23 @@ window.__ModuleLoader__.load({
     const useState = React.useState
     const useEffect = React.useEffect
 
+    /** 齿轮图标：内联 SVG，描边用 currentColor，跟随宿主主题色。 */
+    function GearIcon() {
+      return h('svg', {
+        width: 14,
+        height: 14,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.8,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': 'true',
+      },
+        h('circle', { cx: 12, cy: 12, r: 3 }),
+        h('path', { d: 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z' }))
+    }
+
     const NS = 'comm-todo'
     const API = '/comm-todo/api'
     const POLL_MS = 5000
@@ -161,6 +178,9 @@ window.__ModuleLoader__.load({
       '.ct-btn{height:26px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer;}',
       '.ct-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);}',
       '.ct-btn:disabled{opacity:.45;cursor:default;}',
+      '.ct-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:26px;padding:0;}',
+      '.ct-icon-btn svg{display:block;}',
+      '.ct-icon-btn[aria-pressed="true"]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);}',
       '.ct-btn-primary{border-color:transparent;background:var(--dsw-alias-button-primary-fill);color:#fff;}',
       '.ct-btn-primary:hover{background:var(--dsw-alias-button-primary-hover);color:#fff;}',
       '.ct-body{flex:1 1 auto;min-height:0;overflow:auto;padding-top:10px;}',
@@ -905,9 +925,12 @@ window.__ModuleLoader__.load({
           }, t('panel.refresh')),
           h('button', {
             type: 'button',
-            className: 'ct-btn',
+            className: 'ct-btn ct-icon-btn',
+            title: showSettings ? t('panel.hideSettings') : t('panel.settings'),
+            'aria-label': showSettings ? t('panel.hideSettings') : t('panel.settings'),
+            'aria-pressed': showSettings ? 'true' : 'false',
             onClick: () => setShowSettings(!showSettings),
-          }, showSettings ? t('panel.hideSettings') : t('panel.settings'))),
+          }, h(GearIcon))),
         unread > 0
           ? h('div', { className: 'ct-actions' },
               h('button', {
