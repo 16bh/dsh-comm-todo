@@ -1200,7 +1200,7 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
           name: 'conversation.session.header.utilities',
           id: 'comm-todo-chip',
-          order: 10,
+          order: 1,
         }, Chip))
       },
     }
