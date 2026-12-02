@@ -185,7 +185,6 @@ window.__ModuleLoader__.load({
     const CSS = [
       '.ct-chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:14px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1;cursor:pointer;}',
       '.ct-chip:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);}',
-      '.ct-chip-open{background:var(--dsw-alias-interactive-bg-accent);color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-border-l3);}',
       '.ct-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--dsw-alias-state-error-primary);color:#fff;font-size:11px;font-weight:600;line-height:1;}',
 
       '.ct-page{display:flex;flex-direction:column;height:100%;min-height:0;padding:16px 20px;overflow:hidden;}',
