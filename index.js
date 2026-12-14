@@ -512,38 +512,16 @@ function collectThreadSessions(root, thread) {
   return sessions
 }
 
-function admissionFor(ctx) {
-  const refused = (verdict) => verdict !== null && typeof verdict === 'object' && 'rejection' in verdict
-  return (req) => {
-    let connection
-    try {
-      connection = ctx.connection ?? ctx.get?.('connection')
-    } catch {
-      connection = undefined
-    }
-    if (connection === undefined || connection === null) return false
-    let authentication
-    try {
-      authentication = ctx.get?.('connection.authentication')
-    } catch {
-      authentication = undefined
-    }
-    if (typeof connection.requestRejection === 'function') {
-      return connection.requestRejection(req) === undefined
-    }
-    if (typeof connection.admit === 'function') {
-      return !refused(connection.admit(req, authentication))
-    }
-    return false
-  }
+/** 只放行 webServer 已认证并交给本 handler 的本机 owner 连接。 */
+function isAdmitted(peer) {
+  return peer?.principal.kind === 'owner'
 }
 
 export function apply(ctx) {
   mkdirSync(STATE_DIR, { recursive: true })
-  const isAdmitted = admissionFor(ctx)
 
-  const handler = async (req, res) => {
-    if (!isAdmitted(req)) {
+  const handler = async (req, res, peer) => {
+    if (!isAdmitted(peer)) {
       sendJson(res, 403, { ok: false, error: { code: 'forbidden', message: '这个接口仅对本机 DSH 界面开放' } })
       return
     }
